@@ -6,7 +6,7 @@
 # # 게임 서비스 성과
 #### **3년간 유지된 최고 동시접속자 기록 2회 갱신**
 
-![[Steam charts Edited.png]]
+![[Steam Charts Edited.png]]
 
 초기 온라인 기능 테스트에서 발생한 수치를 제외하면, 기존 실제 서비스의 최고 동시접속자는 **145명**이었습니다. 해외 SNS 마케팅과 게임 운영을 병행하며 북미 시장의 이용자 유입을 확대했고, **최고 동시접속자 242명**을 기록해 기존 서비스 최고치를 약 **67% 상회**했습니다.
 
@@ -42,7 +42,7 @@
 
 # # SNS 운영 전략
 
-![[JP impressions Analytics with Active Times.png|325]]![[NA impressions Analytics with Active Times.png|325]]
+![[JP Impressions Analytics with Active Times.png|325]]![[NA Impressions Analytics with Active Times.png|325]]
 
 **1. 지역별 이용자 특성에 맞춘 콘텐츠 방향 설정**
 

@@ -101,6 +101,12 @@ export const CrawlLinks: QuartzTransformerPlugin<Partial<Options>> = (userOpts) 
                 // don't process external links or intra-document anchors
                 const isInternal = !(isAbsoluteUrl(dest) || dest.startsWith("#"))
                 if (isInternal) {
+                  // Exported HTML documents have their own styles and scripts.
+                  // Keep this behavior independent of the link syntax in Markdown.
+                  if (path.extname(splitAnchor(dest)[0]).toLowerCase() === ".html") {
+                    node.properties["data-router-ignore"] = "true"
+                    node.properties["data-no-popover"] = "true"
+                  }
                   dest = node.properties.href = transformLink(
                     file.data.slug!,
                     dest,
@@ -141,7 +147,7 @@ export const CrawlLinks: QuartzTransformerPlugin<Partial<Options>> = (userOpts) 
                 node.properties &&
                 typeof node.properties.src === "string"
               ) {
-                if (opts.lazyLoad) {
+                if (opts.lazyLoad && ["img", "iframe"].includes(node.tagName)) {
                   node.properties.loading = "lazy"
                 }
 
