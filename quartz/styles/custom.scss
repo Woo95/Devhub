@@ -4,6 +4,44 @@ article img[data-gif-auto-height="true"] {
   height: auto;
 }
 
+.gif-loading {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  line-height: 0;
+
+  > img {
+    display: block;
+  }
+
+  > .gif-loading-label {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100% - 1rem);
+    padding: 0.4rem 0.65rem;
+    border-radius: 6px;
+    background: var(--light);
+    color: var(--darkgray);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  &[data-gif-state="loading"],
+  &[data-gif-state="error"] {
+    > .gif-loading-label {
+      display: block;
+    }
+  }
+}
+
 :root {
   --portfolio-work: #b55b3d;
   --portfolio-games: #94721e;
@@ -469,7 +507,8 @@ article {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  p:has(> img) {
+  p:has(> img),
+  p:has(> .gif-loading) {
     line-height: 0;
   }
   img,
@@ -481,6 +520,12 @@ article {
     padding: 2px 18px;
     background: var(--highlight);
     border-radius: 0 8px 8px 0;
+  }
+  // Keep image-only embeds snug without changing text or code transclusions.
+  blockquote.transclude:has(> p:only-child > :is(img, .gif-loading)) {
+    width: fit-content;
+    max-width: 100%;
+    box-sizing: border-box;
   }
   blockquote.transclude > h1:first-of-type {
     display: none !important;

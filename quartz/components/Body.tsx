@@ -3,6 +3,8 @@ import clipboardScript from "./scripts/clipboard.inline"
 import clipboardStyle from "./styles/clipboard.scss"
 // @ts-ignore
 import gifPrefetchScript from "./scripts/gifPrefetch.inline"
+// @ts-ignore
+import gifLoadingScript from "./scripts/gifLoading.inline"
 import { concatenateResources } from "../util/resources"
 import { pathToRoot } from "../util/path"
 import { QuartzComponent, QuartzComponentConstructor, QuartzComponentProps } from "./types"
@@ -22,7 +24,7 @@ const Body: QuartzComponent = ({ children, fileData }: QuartzComponentProps) => 
   )
 }
 
-Body.afterDOMLoaded = concatenateResources(clipboardScript, gifPrefetchScript)
+Body.afterDOMLoaded = concatenateResources(clipboardScript, gifLoadingScript, gifPrefetchScript)
 Body.css = clipboardStyle
 
 export default (() => Body) satisfies QuartzComponentConstructor
