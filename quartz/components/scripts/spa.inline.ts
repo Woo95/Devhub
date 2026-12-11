@@ -60,6 +60,7 @@ let isNavigating = false
 let p: DOMParser
 async function _navigate(url: URL, isBack: boolean = false) {
   isNavigating = true
+  document.dispatchEvent(new CustomEvent("navstart", { detail: { url: url.href } }))
   startLoading()
   p = p || new DOMParser()
   const contents = await fetchCanonical(url)

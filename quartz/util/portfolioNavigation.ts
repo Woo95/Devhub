@@ -4,6 +4,8 @@ import type { QuartzPluginData } from "../plugins/vfile"
 import { getPortfolioSection, portfolioSections } from "./portfolio"
 import { toString } from "hast-util-to-string"
 import type { FullSlug } from "./path"
+import { FileTrieNode } from "./fileTrie"
+import { preparePortfolioExplorer } from "./portfolioExplorer"
 
 export function isPortfolioCard(node: RootContent): boolean {
   return (
@@ -61,30 +63,72 @@ export function getPortfolioCards(root: Root) {
 
 const orderCache = new WeakMap<Root, readonly string[]>()
 
-// Each section's own timeline defines navigation order, independently of Home content.
-// Auxiliary links in later columns must not reorder other sections.
-export function getPortfolioFileOrder(files: QuartzPluginData[]): readonly string[] {
-  const sections = portfolioSections.map((section) => `${section.slug}/index`)
-  const order = new Set(sections)
-  for (const section of sections) {
-    const root = files.find((file) => file.slug === section)?.htmlAst
-    if (!root) continue
-    let entries = orderCache.get(root)
-    if (!entries) {
-      const links = new Set<string>()
-      visit(root, "element", (row: Element) => {
-        if (row.tagName !== "tr") return
-        let firstSlug: string | undefined
-        visit(row, "element", (element: Element) => {
-          const slug = element.properties["data-slug"]
-          if (!firstSlug && element.tagName === "a" && typeof slug === "string") firstSlug = slug
-        })
-        if (firstSlug) links.add(firstSlug)
+function getTableFileOrder(root: Root): readonly string[] {
+  let entries = orderCache.get(root)
+  if (!entries) {
+    const links = new Set<string>()
+    visit(root, "element", (row: Element) => {
+      if (row.tagName !== "tr") return
+      let firstSlug: string | undefined
+      visit(row, "element", (element: Element) => {
+        const slug = element.properties["data-slug"]
+        if (!firstSlug && element.tagName === "a" && typeof slug === "string") firstSlug = slug
       })
-      entries = [...links]
-      orderCache.set(root, entries)
-    }
-    entries.forEach((slug) => order.add(slug))
+      if (firstSlug) links.add(firstSlug)
+    })
+    entries = [...links]
+    orderCache.set(root, entries)
   }
-  return [...order]
+  return entries
 }
+
+// Read each category top to bottom, expanding a listed folder before its next sibling.
+// Synthetic folders inherit their parent's table order; unlisted entries follow by path.
+export function getPortfolioReadingOrder(files: QuartzPluginData[]): readonly string[] {
+  const entries = files.flatMap((file) => {
+    if (!file.slug || !getPortfolioSection(file.slug)) return []
+    const data = {
+      slug: file.slug,
+      title: file.frontmatter?.title ?? file.slug,
+      filePath: file.filePath ?? file.slug,
+      file,
+    }
+    return [[file.slug, data] as [FullSlug, typeof data]]
+  })
+  const trie = FileTrieNode.fromEntries(entries)
+  function walk(node: typeof trie, inherited: readonly string[] = []) {
+    const root = node.data?.file.htmlAst
+    const ownOrder = root ? getTableFileOrder(root) : []
+    function rank(child: typeof trie, tableOrder: readonly string[]) {
+      const path = child.slug.replace(/\/index$/, "")
+      const index = tableOrder.findIndex((slug) => {
+        const target = slug.replace(/\/index$/, "")
+        return target === path || (child.isFolder && target.startsWith(`${path}/`))
+      })
+      return index < 0 ? tableOrder.length : index
+    }
+    const tableOrder =
+      ownOrder.length && node.children.some((child) => rank(child, ownOrder) < ownOrder.length)
+        ? ownOrder
+        : inherited
+    const ranks = new Map(node.children.map((child) => [child, rank(child, tableOrder)]))
+    const children = [...node.children].sort(
+      (a, b) =>
+        ranks.get(a)! - ranks.get(b)! || a.slug.localeCompare(b.slug, undefined, { numeric: true }),
+    )
+    node.children = children
+    children.forEach((child) => walk(child, tableOrder))
+  }
+  const sections = portfolioSections.flatMap((section) => {
+    const node = trie.findNode([section.slug])
+    return node ? [node] : []
+  })
+  sections.forEach((node) => walk(node))
+  preparePortfolioExplorer(trie)
+  return sections.flatMap((section) =>
+    section.entries().flatMap(([, node]) => (node.data ? [node.data.slug] : [])),
+  )
+}
+
+// Explorer and preloading consume exactly the same table/hierarchy ordering.
+export const getPortfolioFileOrder = getPortfolioReadingOrder

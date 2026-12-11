@@ -7,6 +7,7 @@ import { QuartzEmitterPlugin } from "../types"
 import { toHtml } from "hast-util-to-html"
 import { write } from "./helpers"
 import { i18n } from "../../i18n"
+import { createGifManifest } from "../../util/gifManifest"
 
 export type ContentIndexMap = Map<FullSlug, ContentDetails>
 export type ContentDetails = {
@@ -153,6 +154,12 @@ export const ContentIndex: QuartzEmitterPlugin<Partial<Options>> = (opts) => {
         ctx,
         content: JSON.stringify(simplifiedIndex),
         slug: fp,
+        ext: ".json",
+      })
+      yield write({
+        ctx,
+        content: JSON.stringify(await createGifManifest(ctx, content)),
+        slug: "static/gif-prefetch" as FullSlug,
         ext: ".json",
       })
     },

@@ -1,5 +1,9 @@
 @use "./base.scss";
 
+article img[data-gif-auto-height="true"] {
+  height: auto;
+}
+
 :root {
   --portfolio-work: #b55b3d;
   --portfolio-games: #94721e;
