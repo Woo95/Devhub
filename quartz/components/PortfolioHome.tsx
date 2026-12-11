@@ -1,19 +1,23 @@
 import { QuartzComponent, QuartzComponentConstructor } from "./types"
-import { resolveRelative, FullSlug } from "../util/path"
+import { resolveRelative } from "../util/path"
+import { Fragment } from "preact"
 import type { Root } from "hast"
 import { htmlToJsx } from "../util/jsx"
 import Icon from "./Icon"
-import { portfolioSections, countPortfolioEntries } from "../util/portfolio"
+import { countPortfolioEntries } from "../util/portfolio"
+import { getPortfolioCards, isPortfolioCard } from "../util/portfolioNavigation"
 
 const PortfolioHome: QuartzComponent = ({ fileData, allFiles, tree }) => {
   if (fileData.slug !== "index") return null
   const root = tree as Root
+  const cards = getPortfolioCards(root)
   const introduction = root.children.find(
-    (node) => node.type === "element" && node.tagName === "blockquote",
+    (node) => node.type === "element" && node.tagName === "blockquote" && !isPortfolioCard(node),
   )
   const remaining = root.children.filter(
     (node) =>
       node !== introduction &&
+      !isPortfolioCard(node) &&
       !(node.type === "element" && node.tagName === "h1" && node.properties.id === "hello-world"),
   )
   const slugs = allFiles.flatMap((file) => (file.slug ? [file.slug] : []))
@@ -31,10 +35,10 @@ const PortfolioHome: QuartzComponent = ({ fileData, allFiles, tree }) => {
           </div>
         )}
         <nav class="portfolio-sections" aria-label="포트폴리오 주요 섹션">
-          {portfolioSections.map((section) => (
+          {cards.map((section) => (
             <a
               class={`portfolio-section ${section.icon}`}
-              href={resolveRelative(fileData.slug!, `${section.slug}/index` as FullSlug)}
+              href={resolveRelative(fileData.slug!, section.destination)}
               key={section.slug}
               style={{
                 "--section-accent": `var(${section.colorVariable}-card)`,
@@ -50,16 +54,25 @@ const PortfolioHome: QuartzComponent = ({ fileData, allFiles, tree }) => {
                   <Icon name="arrow" size={16} />
                 </span>
               </div>
-              <p>{section.description}</p>
+              {htmlToJsx(fileData.filePath!, {
+                type: "root",
+                children: section.paragraphs,
+              } as Root)}
               <div class="portfolio-section-meta">
                 <span>
-                  <span class="portfolio-count-number">
-                    {countPortfolioEntries(section, slugs)}
-                  </span>
-                  개의 {section.countLabel}
+                  {section.countTemplate.split("{count}").map((text, index) => (
+                    <Fragment key={index}>
+                      {index > 0 && (
+                        <span class="portfolio-count-number">
+                          {countPortfolioEntries(section, slugs)}
+                        </span>
+                      )}
+                      {text}
+                    </Fragment>
+                  ))}
                 </span>
                 <span class="portfolio-browse">
-                  둘러보기 <Icon name="next" size={14} />
+                  {section.browseLabel} <Icon name="next" size={14} />
                 </span>
               </div>
             </a>
