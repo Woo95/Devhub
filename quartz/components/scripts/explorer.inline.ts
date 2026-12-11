@@ -10,6 +10,37 @@ import { parseFolderState } from "./explorerState"
 type ParsedOptions = Omit<Options, "title" | "fileOrder">
 
 let currentExplorerState = new Map<string, boolean>()
+function saveExplorerState() {
+  // Active-page ancestors can open automatically without a toggle click.
+  document.querySelectorAll<HTMLElement>(".explorer .folder-container").forEach((container) => {
+    const path = container.dataset.folderpath
+    const children = container.nextElementSibling
+    if (path && children?.classList.contains("folder-outer")) {
+      currentExplorerState.set(path, !children.classList.contains("open"))
+    }
+  })
+  localStorage.setItem(
+    "fileTree",
+    JSON.stringify([...currentExplorerState].map(([path, collapsed]) => ({ path, collapsed }))),
+  )
+}
+
+function collapseAllFolders(event: MouseEvent) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  for (const path of currentExplorerState.keys()) currentExplorerState.set(path, true)
+  document
+    .querySelectorAll(".explorer .folder-outer")
+    .forEach((folder) => folder.classList.remove("open"))
+  document
+    .querySelectorAll(".explorer .folder-button")
+    .forEach((button) => button.setAttribute("aria-expanded", "false"))
+  document.querySelectorAll(".explorer-ul").forEach((list) => {
+    list.scrollTop = 0
+  })
+  sessionStorage.setItem("explorerScrollTop", "0")
+  saveExplorerState()
+}
+
 function toggleExplorer(this: HTMLElement) {
   const nearestExplorer = this.closest(".explorer") as HTMLElement
   if (!nearestExplorer) return
@@ -40,12 +71,12 @@ function toggleFolder(evt: MouseEvent) {
   // Collapse folder container
   const isCollapsed = !childFolderContainer.classList.contains("open")
   setFolderState(childFolderContainer, isCollapsed)
+  folderContainer
+    .querySelector(".folder-button")
+    ?.setAttribute("aria-expanded", String(!isCollapsed))
 
   currentExplorerState.set(folderContainer.dataset.folderpath!, isCollapsed)
-  const stringifiedFileTree = JSON.stringify(
-    [...currentExplorerState].map(([path, collapsed]) => ({ path, collapsed })),
-  )
-  localStorage.setItem("fileTree", stringifiedFileTree)
+  saveExplorerState()
 }
 
 function createFileNode(currentSlug: FullSlug, node: FileTrieNode): HTMLLIElement {
@@ -105,7 +136,8 @@ function createFolderNode(
     folderContainer.classList.add("document-branch")
   }
 
-  if (opts.folderClickBehavior === "link") {
+  // A synthetic folder without an index document has no content page to navigate to.
+  if (opts.folderClickBehavior === "link" && (!node.isFolder || node.data !== null)) {
     // Replace button with link for link behavior
     const button = titleContainer.querySelector(".folder-button") as HTMLElement
     const a = document.createElement("a")
@@ -140,6 +172,9 @@ function createFolderNode(
   if (!isCollapsed || folderIsPrefixOfCurrentSlug) {
     folderOuter.classList.add("open")
   }
+  folderContainer
+    .querySelector(".folder-button")
+    ?.setAttribute("aria-expanded", String(folderOuter.classList.contains("open")))
 
   for (const child of node.children) {
     const childNode =
@@ -290,7 +325,7 @@ async function setupExplorer(currentSlug: FullSlug, signal: AbortSignal) {
     }
 
     // Set up folder click handlers
-    if (opts.folderClickBehavior === "collapse") {
+    {
       const folderButtons = explorer.getElementsByClassName(
         "folder-button",
       ) as HTMLCollectionOf<HTMLElement>
@@ -311,6 +346,7 @@ async function setupExplorer(currentSlug: FullSlug, signal: AbortSignal) {
 }
 
 document.addEventListener("prenav", () => {
+  saveExplorerState()
   // save explorer scrollTop position
   const explorer = document.querySelector(".explorer-ul")
   if (!explorer) return
@@ -321,6 +357,9 @@ document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
   const currentSlug = e.detail.url
   const controller = new AbortController()
   window.addCleanup(() => controller.abort())
+  const homeLogo = document.querySelector<HTMLAnchorElement>(".page-title a")
+  homeLogo?.addEventListener("click", collapseAllFolders)
+  window.addCleanup(() => homeLogo?.removeEventListener("click", collapseAllFolders))
   await setupExplorer(currentSlug, controller.signal)
   if (controller.signal.aborted) return
 
