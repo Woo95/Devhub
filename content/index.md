@@ -1,5 +1,7 @@
 ---
-title: " "
+title: "WOO's DEVHUB"
+description: "실무 경험부터 직접 만든 게임과 기술 문서까지. 우채완의 게임 개발 포트폴리오입니다."
+socialImage: devhub-social-v1.png
 draft: false
 ---
 
