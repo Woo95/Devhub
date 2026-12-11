@@ -128,12 +128,12 @@ function createFolderNode(
       iconContainer.replaceChildren(iconTemplate.content.cloneNode(true))
     }
   }
-  if (!node.isFolder) {
-    // A document can own subtopics while retaining its original document link and icon.
+  if (!node.isFolder || (!iconName && node.data !== null)) {
+    // Document-backed branches use a file icon; category and synthetic folder icons stay intact.
     const fileTemplate = document.getElementById("template-file") as HTMLTemplateElement
     const fileIcon = fileTemplate.content.querySelector(".explorer-item-icon svg")!
     folderContainer.querySelector(".explorer-item-icon")!.replaceChildren(fileIcon.cloneNode(true))
-    folderContainer.classList.add("document-branch")
+    if (!node.isFolder) folderContainer.classList.add("document-branch")
   }
 
   // A synthetic folder without an index document has no content page to navigate to.
