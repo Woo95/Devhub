@@ -1,16 +1,7 @@
-details.toc {
-  & summary {
-    cursor: pointer;
-
-    &::marker {
-      color: var(--dark);
-    }
-
-    & > * {
-      padding-left: 0.25rem;
-      display: inline-block;
-      margin: 0;
-    }
+.toc.toc-legacy {
+  & .toc-header h3 {
+    font-size: 1rem;
+    margin: 0;
   }
 
   & ul {

@@ -8,6 +8,10 @@ import { i18n } from "../i18n"
 import { FileTrieNode } from "../util/fileTrie"
 import OverflowListFactory from "./OverflowList"
 import { concatenateResources } from "../util/resources"
+import { FullSlug, resolveRelative } from "../util/path"
+import Icon from "./Icon"
+import { portfolioSections } from "../util/portfolio"
+import type { QuartzPluginData } from "../plugins/vfile"
 
 type OrderEntries = "sort" | "filter" | "map"
 
@@ -16,6 +20,7 @@ export interface Options {
   folderDefaultState: "collapsed" | "open"
   folderClickBehavior: "collapse" | "link"
   useSavedState: boolean
+  fileOrder?: (files: QuartzPluginData[]) => readonly string[]
   sortFn: (a: FileTrieNode, b: FileTrieNode) => number
   filterFn: (node: FileTrieNode) => boolean
   mapFn: (node: FileTrieNode) => void
@@ -59,13 +64,21 @@ export default ((userOpts?: Partial<Options>) => {
   const opts: Options = { ...defaultOptions, ...userOpts }
   const { OverflowList, overflowListAfterDOMLoaded } = OverflowListFactory()
 
-  const Explorer: QuartzComponent = ({ cfg, displayClass }: QuartzComponentProps) => {
+  const Explorer: QuartzComponent = ({
+    cfg,
+    fileData,
+    allFiles,
+    displayClass,
+  }: QuartzComponentProps) => {
     return (
       <div
         class={classNames(displayClass, "explorer")}
+        role="navigation"
+        aria-label={opts.title ?? i18n(cfg.locale).components.explorer.title}
         data-behavior={opts.folderClickBehavior}
         data-collapsed={opts.folderDefaultState}
         data-savestate={opts.useSavedState}
+        data-file-order={JSON.stringify(opts.fileOrder?.(allFiles) ?? [])}
         data-data-fns={JSON.stringify({
           order: opts.order,
           sortFn: opts.sortFn.toString(),
@@ -78,69 +91,40 @@ export default ((userOpts?: Partial<Options>) => {
           class="explorer-toggle mobile-explorer hide-until-loaded"
           data-mobile={true}
           aria-controls="explorer-content"
+          aria-label="포트폴리오 메뉴"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="lucide-menu"
-          >
-            <line x1="4" x2="20" y1="12" y2="12" />
-            <line x1="4" x2="20" y1="6" y2="6" />
-            <line x1="4" x2="20" y1="18" y2="18" />
-          </svg>
+          <Icon name="menu" size={24} class="lucide-menu" />
         </button>
-        <button
-          type="button"
-          class="title-button explorer-toggle desktop-explorer"
-          data-mobile={false}
-          aria-expanded={true}
-        >
-          <h2>{opts.title ?? i18n(cfg.locale).components.explorer.title}</h2>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="14"
-            height="14"
-            viewBox="5 8 14 8"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="fold"
+        <div class="explorer-content" id="explorer-content">
+          <a
+            class={`explorer-home${fileData.slug === "index" ? " active" : ""}`}
+            href={resolveRelative(fileData.slug!, "index" as FullSlug)}
+            aria-current={fileData.slug === "index" ? "page" : undefined}
           >
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-        <div class="explorer-content" aria-expanded={false}>
+            <span class="explorer-home-icon" aria-hidden="true">
+              <Icon name="home" size={16} />
+            </span>
+            <span>Home</span>
+          </a>
           <OverflowList class="explorer-ul" />
         </div>
         <template id="template-file">
           <li>
-            <a href="#"></a>
+            <a href="#">
+              <span class="explorer-item-icon" aria-hidden="true">
+                <Icon name="file" size={16} />
+              </span>
+              <span class="explorer-item-label" />
+            </a>
           </li>
         </template>
         <template id="template-folder">
           <li>
             <div class="folder-container">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="12"
-                height="12"
-                viewBox="5 8 14 8"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="folder-icon"
-              >
-                <polyline points="6 9 12 15 18 9"></polyline>
-              </svg>
+              <Icon name="chevron" size={12} class="folder-icon" />
+              <span class="explorer-item-icon" aria-hidden="true">
+                <Icon name="folder" size={16} />
+              </span>
               <div>
                 <button class="folder-button">
                   <span class="folder-title"></span>
@@ -152,6 +136,11 @@ export default ((userOpts?: Partial<Options>) => {
             </div>
           </li>
         </template>
+        {portfolioSections.map((section) => (
+          <template id={`template-explorer-icon-${section.icon}`} key={section.slug}>
+            <Icon name={section.icon} size={16} />
+          </template>
+        ))}
       </div>
     )
   }

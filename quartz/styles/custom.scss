@@ -1,43 +1,680 @@
 @use "./base.scss";
 
-// put your custom CSS here!
-p {
+:root {
+  --portfolio-work: #b55b3d;
+  --portfolio-games: #94721e;
+  --portfolio-notes: #2e8674;
+  --portfolio-work-card: #a95030;
+  --portfolio-work-tint: #f7e5de;
+  --portfolio-games-card: #896b19;
+  --portfolio-games-tint: #f4edce;
+  --portfolio-notes-card: #2a7664;
+  --portfolio-notes-tint: #dceee7;
+}
+:root[saved-theme="dark"] {
+  --portfolio-work: #e59a7e;
+  --portfolio-games: #d4b560;
+  --portfolio-notes: #7ac5b1;
+}
+
+// A quiet canvas shared by the navigation, cards, and article pages.
+body {
+  --header-height: 64px;
+  --tree-indent: 21px;
+  --tree-elbow: 14px;
+  --tree-icon-size: 16px;
+  --tree-line-height: 21px;
+  --surface: color-mix(in srgb, var(--light) 96%, var(--dark) 4%);
+  --explorer-width: 320px;
+  --right-sidebar-width: 320px;
+  background-image: none;
+}
+
+.page {
+  max-width: 1600px;
+}
+.page > #quartz-body {
+  grid-template-columns: var(--explorer-width) minmax(0, 1fr) var(--right-sidebar-width);
+  grid-template-rows: 1fr auto;
+  grid-template-areas: "nav main aside" "nav footer aside";
+  gap: 0;
+  padding: var(--header-height) 0 0;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  > .center {
+    grid-area: main;
+    min-width: 0;
+    width: 100%;
+    padding: 30px 32px 40px;
+    box-sizing: border-box;
+  }
+  > .center > .page-header {
+    margin: 0;
+  }
+  > .sidebar {
+    top: var(--header-height);
+    height: calc(100dvh - var(--header-height));
+    padding: 30px 20px;
+    background: var(--light);
+    gap: 28px;
+    position: sticky;
+  }
+  > .sidebar.left {
+    grid-area: nav;
+    border-right: 1px solid var(--lightgray);
+    position: fixed;
+    left: 0;
+    width: var(--explorer-width);
+    padding: 20px 32px 32px;
+  }
+  > .sidebar.right {
+    grid-area: aside;
+    border-left: 1px solid var(--lightgray);
+    flex-direction: column;
+    min-width: 0;
+    padding: 24px 32px 32px;
+    gap: 24px;
+  }
+  > footer {
+    grid-area: footer;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border-top: 1px solid var(--lightgray);
+    padding: 20px 32px;
+    margin: 0;
+    font-size: 0.8rem;
+  }
+}
+
+// Shared search, theme, and GitHub controls.
+.page > #quartz-body > .center > .page-header > header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--header-height);
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 24px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 28px 28px;
+  gap: 20px;
   align-items: center;
+  background: var(--light);
+  border-bottom: 1px solid var(--lightgray);
+  &:has(.search-container.active) {
+    z-index: 60;
+  }
+  // Preserve the toolbar's first track while aligning the logo with the Explorer itself.
+  &::before {
+    content: "";
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .page-title {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--explorer-width);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+    margin: 0;
+    font-size: 1.2rem;
+    letter-spacing: 0.06em;
+    text-transform: none;
+    a {
+      pointer-events: auto;
+      overflow-wrap: normal;
+    }
+  }
+  .search {
+    justify-self: center;
+    width: 100%;
+    min-width: 0;
+    max-width: 520px;
+  }
+  .search-button {
+    height: 36px;
+    border: 1px solid var(--lightgray);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--gray);
+    font-size: 0.9rem;
+  }
+  .search-button > p {
+    margin: 0;
+  }
 }
 
-p > a {
-  display: inline-block;
-  text-decoration: underline;
+.github-link {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--darkgray);
+  svg {
+    display: block;
+  }
+  &:hover {
+    color: var(--secondary);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 4px;
+    border-radius: 3px;
+  }
 }
 
-p:has(> img) {
-  line-height: 0;
+.explorer {
+  --explorer-indent: var(--tree-indent);
+  --explorer-elbow: var(--tree-elbow);
+  --explorer-toggle-size: 12px;
+  --explorer-icon-size: var(--tree-icon-size);
+  --explorer-gap: 6px;
+  font-size: 0.9rem;
+  .explorer-content li {
+    line-height: 21px;
+  }
+  .folder-container div > a,
+  .folder-container div > button span {
+    font-size: inherit;
+    line-height: 21px;
+  }
+  .explorer-content a.active {
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+  }
 }
 
-blockquote.transclude > h1:first-of-type {
-  display: none !important;
+// Use the same category colors in the tree and on the homepage cards.
+.explorer .explorer-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 0;
+  .explorer-home {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+    padding: 6px 10px;
+    margin-bottom: 12px;
+    border: 1px solid var(--lightgray);
+    border-radius: 8px;
+    color: var(--dark);
+    font-size: 0.9rem;
+    background: var(--light);
+    &:hover {
+      color: var(--dark);
+    }
+    &.active {
+      color: var(--secondary);
+    }
+  }
+  .explorer-home-icon {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    color: var(--secondary);
+    background: var(--highlight);
+    svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+  .explorer-ul {
+    min-height: 0;
+    flex: 1 1 auto;
+    overscroll-behavior-y: contain;
+    padding-right: 4px;
+    box-sizing: border-box;
+  }
+  .explorer-ul li,
+  .folder-outer {
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .folder-outer {
+    position: relative;
+  }
+  .explorer-tree-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--lightgray);
+    shape-rendering: crispEdges;
+    .explorer-tree-active {
+      stroke: var(--nav-accent, var(--secondary));
+    }
+  }
+  .folder-outer:not(.open) > .explorer-tree-lines {
+    visibility: hidden;
+  }
+  // Files and folders share the same toggle, icon, and flexible title columns.
+  .explorer-ul li > a,
+  .explorer-ul .folder-container {
+    display: grid;
+    grid-template-columns: var(--explorer-toggle-size) var(--explorer-icon-size) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--explorer-gap);
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 3px 0;
+  }
+  // Expanded folders must pass wheel and touch scrolling to the outer list.
+  .folder-outer > .content {
+    overscroll-behavior: auto;
+    margin-left: calc(var(--explorer-indent) - var(--explorer-elbow));
+    padding-left: 0;
+    border-left: 0;
+    min-width: 0;
+    width: auto;
+    box-sizing: border-box;
+    // Keep the indentation independent of title height.
+    > li {
+      position: relative;
+      padding-left: var(--explorer-elbow);
+      > a,
+      > .folder-container {
+        position: relative;
+        padding: 8px 0;
+      }
+    }
+  }
+  .explorer-item-label,
+  .folder-title {
+    min-width: 0;
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    hyphens: none;
+    text-wrap: balance;
+  }
+  .explorer-item-label {
+    grid-column: 3;
+  }
+  .explorer-item-icon {
+    grid-column: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--explorer-icon-size);
+    height: 21px;
+    color: var(--nav-accent, var(--secondary));
+    svg {
+      width: 16px;
+      height: 16px;
+    }
+    // Match the visible Korean letterforms, which sit slightly above the line-box center.
+    .lucide-file-text {
+      translate: 0 -1px;
+    }
+  }
+  .folder-container {
+    position: relative;
+    border-radius: 6px;
+    > div {
+      grid-column: 3;
+      min-width: 0;
+    }
+    div > a {
+      color: var(--darkgray);
+      width: 100%;
+      display: block;
+    }
+    .folder-icon {
+      grid-column: 1;
+      margin: 0;
+      color: var(--gray);
+    }
+    &:hover {
+      div > a {
+        color: var(--dark);
+      }
+    }
+  }
+  .explorer-ul > li > .folder-container {
+    min-height: 21px;
+    margin: 0;
+    div > a {
+      font-weight: 600;
+    }
+  }
+  .explorer-ul li > a {
+    margin: 0;
+    border-radius: 6px;
+    opacity: 1;
+    color: var(--darkgray);
+    .explorer-item-icon {
+      margin-top: 0;
+    }
+    &:hover {
+      color: var(--dark);
+    }
+    &.active {
+      color: var(--nav-accent, var(--secondary));
+    }
+  }
+  .explorer-ul .folder-container.in-active-trail div > a {
+    font-weight: 600;
+  }
+  .explorer-ul .folder-container div > a.active {
+    color: var(--nav-accent, var(--secondary));
+    font-weight: 700;
+  }
+  .folder-container.document-branch div > a {
+    font-family: var(--bodyFont);
+  }
+  a.active svg,
+  .folder-container:has(a.active) .explorer-item-icon svg {
+    stroke-width: 2.5;
+  }
 }
 
-.center table {
-  width: 95%;
-  table-layout: auto;
-  border-collapse: collapse;
+.sidebar.right {
+  .graph {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+  .graph > h3,
+  .toc-header h3 {
+    font-size: 1rem;
+    line-height: 1.4;
+    color: var(--darkgray);
+  }
+  .graph-outer {
+    border-radius: 10px;
+    width: 100%;
+    margin: 8px 0 0;
+  }
+  .toc {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .toc-content {
+    font-size: 0.9rem;
+  }
+}
+// Anchor the tools to the screen edge, matching the fixed Explorer on the left.
+@media (min-width: 1200px) {
+  .page > #quartz-body > .sidebar.right {
+    position: fixed;
+    right: 0;
+    width: var(--right-sidebar-width);
+  }
+}
+.breadcrumb-container {
+  margin: 0 0 20px;
+  font-size: 0.96rem;
+}
+.page-header + article > :is(h1, h2):first-child,
+.page-header + .popover-hint > article > :is(h1, h2):first-child {
+  margin-top: 0;
+  padding-top: 0;
+}
+article {
+  p,
+  li {
+    line-height: 1.85;
+  }
+  > h1 {
+    padding-top: 12px;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    scroll-margin-top: 90px;
+    line-height: 1.5;
+  }
+  h1 code,
+  h2 code,
+  h3 code {
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+  }
+  p > a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  p:has(> img) {
+    line-height: 0;
+  }
+  img,
+  video,
+  iframe {
+    border-radius: 8px;
+  }
+  blockquote {
+    padding: 2px 18px;
+    background: var(--highlight);
+    border-radius: 0 8px 8px 0;
+  }
+  blockquote.transclude > h1:first-of-type {
+    display: none !important;
+  }
+}
+.center .table-container {
+  --table-line: color-mix(in srgb, var(--gray) 35%, var(--lightgray));
+  --table-dot: radial-gradient(circle, var(--table-line) 1px, transparent 1.1px);
+  margin: 16px 0 28px;
+  border: 1px solid var(--table-line);
+  border-radius: 8px;
+  background: var(--light);
+  > table {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border-collapse: separate;
+    border-spacing: 0;
+    tr {
+      border: 0;
+    }
+    th,
+    td {
+      position: relative;
+      padding: 12px 16px;
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.65;
+      overflow-wrap: break-word;
+      border: 0;
+      // Keep full round dots clear of cell corners so intersections do not overlap.
+      &:not(:last-child)::after {
+        content: "";
+        position: absolute;
+        top: 4px;
+        bottom: 4px;
+        right: -1px;
+        width: 2px;
+        background-image: var(--table-dot);
+        background-size: 2px 6px;
+        background-repeat: no-repeat space;
+        background-position: center;
+        pointer-events: none;
+      }
+    }
+    th {
+      background: var(--surface);
+      font-size: 0.85rem;
+      border-bottom: 1px solid var(--table-line);
+    }
+    tr:not(:last-child) > td::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 1px;
+      background-color: var(--table-line);
+      pointer-events: none;
+    }
+  }
 }
 
-.center table th,
-.center table td {
-  padding: 4px 8px;
-  border: 1px solid #ddd;
-  text-align: left;
-  vertical-align: top;
-
-  word-break: break-word;
+// The homepage overview uses the actual portfolio documents for its counts.
+body[data-slug="index"] .page > #quartz-body {
+  > .center {
+    padding-top: 36px;
+  }
+}
+.portfolio-home {
+  background: transparent;
+}
+.portfolio-welcome {
+  border: 1px solid var(--lightgray);
+  background: var(--light);
+  border-radius: 12px;
+  padding: 32px;
+  h1 {
+    margin: 10px 0;
+    font-size: clamp(2rem, 3vw, 2.8rem);
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+  }
+}
+.portfolio-eyebrow {
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--secondary);
+  margin: 0;
+}
+.portfolio-lead {
+  font-size: 0.95rem;
+  margin: 0;
+  line-height: 1.7;
+  word-break: keep-all;
   overflow-wrap: break-word;
-
-  max-width: 250px;
-  min-width: 0px;
-
-  line-height: 1.4;
+}
+.portfolio-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  margin: 20px 0 32px;
+}
+.portfolio-section {
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+  border: 1px solid var(--lightgray);
+  border-radius: 10px;
+  background: var(--light);
+  font-weight: 400;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+  &:hover,
+  &:focus-visible {
+    border-color: var(--section-accent);
+    background: color-mix(in srgb, var(--section-accent) 10%, var(--light));
+    .portfolio-arrow {
+      color: var(--section-accent);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--section-accent);
+    outline-offset: 3px;
+  }
+  p {
+    font-size: 0.85rem;
+    line-height: 1.8;
+    margin: 18px 0 24px;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+}
+.portfolio-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  h2 {
+    margin: 0;
+    font-size: 1.02rem;
+  }
+}
+.portfolio-section-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--section-tint);
+  color: var(--section-accent);
+  flex-shrink: 0;
+  svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+.portfolio-arrow {
+  margin-left: auto;
+  display: inline-flex;
+  color: var(--gray);
+}
+.portfolio-section-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--lightgray);
+  font-size: 0.792rem;
+  color: var(--gray);
+}
+.portfolio-count-number {
+  display: inline-block;
+  font-variant-numeric: lining-nums;
+  // Optically align Latin numerals with the Korean label's fallback font.
+  translate: 0 -0.06em;
+}
+.portfolio-browse {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.portfolio-about {
+  margin-top: 24px;
+  > blockquote {
+    border: 1px solid var(--lightgray);
+    border-radius: 10px;
+    padding: 24px 28px;
+    background: var(--light);
+    &::before {
+      content: "ABOUT ME";
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: var(--secondary);
+    }
+    p {
+      margin: 12px 0 0;
+    }
+  }
+}
+body[data-slug="index"] .center > article {
+  > h1 {
+    font-size: 1.4rem;
+    margin-top: 32px;
+  }
 }
 
 .portfolio-gallery {
@@ -51,5 +688,134 @@ blockquote.transclude > h1:first-of-type {
     width: 100%;
     height: auto;
     margin: 0;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 1199px) {
+  .page > #quartz-body,
+  body[data-slug="index"] .page > #quartz-body {
+    grid-template-columns: var(--explorer-width) minmax(0, 1fr);
+    grid-template-areas: "nav main" "nav footer";
+    > .sidebar.right {
+      display: none;
+    }
+    > .center {
+      padding: 28px;
+    }
+  }
+  .portfolio-sections {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .page > #quartz-body,
+  body[data-slug="index"] .page > #quartz-body {
+    display: block;
+    padding: var(--header-height) 0 0;
+    > .center {
+      padding: 24px 18px 32px;
+    }
+    > .sidebar.right {
+      display: none;
+    }
+    > footer {
+      padding: 20px 18px;
+    }
+  }
+  body .page > #quartz-body > .sidebar.left:has(.explorer) {
+    position: fixed;
+    top: var(--header-height);
+    left: 0;
+    width: 100%;
+    height: 0;
+    padding: 0;
+    border: 0;
+    z-index: 50;
+  }
+  .page > #quartz-body.lock-scroll > :not(.sidebar.left:has(.explorer)) {
+    transform: none;
+  }
+  .explorer {
+    .mobile-explorer {
+      position: fixed;
+      top: 16px;
+      left: 10px;
+    }
+    .explorer-content {
+      padding: 20px;
+      height: calc(100dvh - var(--header-height));
+      overflow-y: auto;
+    }
+  }
+  .page > #quartz-body > .center > .page-header > header {
+    padding: 0 12px 0 50px;
+    grid-template-columns: min-content minmax(0, 1fr) 24px 24px;
+    gap: 12px;
+    &::before {
+      display: none;
+    }
+    .page-title {
+      position: static;
+      inline-size: auto;
+      display: block;
+      pointer-events: auto;
+      font-size: 0.95rem;
+    }
+    .search-button {
+      justify-content: center;
+    }
+    .search-button > p {
+      display: none;
+    }
+    .search-button svg {
+      margin: 0;
+    }
+  }
+  .portfolio-welcome {
+    padding: 24px;
+  }
+  .portfolio-sections {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .portfolio-section {
+    padding: 20px;
+  }
+  .portfolio-section p {
+    margin: 14px 0 18px;
+  }
+  .portfolio-about > blockquote {
+    padding: 20px;
+  }
+  .page article > h1 {
+    font-size: 1.5rem;
+  }
+  .center .table-container > table th,
+  .center .table-container > table td {
+    padding: 10px 12px;
+  }
+}
+
+// Keep the Home overview available below the content when a right column will not fit.
+@media (max-width: 1199px) {
+  body[data-slug="index"] .page > #quartz-body > .sidebar.right {
+    display: block;
+    position: static;
+    height: auto;
+    width: 100%;
+    padding: 0 28px 28px;
+    border: 0;
+    background: transparent;
+  }
+}
+@media (min-width: 801px) and (max-width: 1199px) {
+  body[data-slug="index"] .page > #quartz-body {
+    grid-template-rows: 1fr auto auto;
+    grid-template-areas: "nav main" "nav aside" "nav footer";
+  }
+}
+@media (max-width: 800px) {
+  body[data-slug="index"] .page > #quartz-body > .sidebar.right {
+    padding: 0 18px 24px;
   }
 }

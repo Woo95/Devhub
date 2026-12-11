@@ -3,6 +3,8 @@ import breadcrumbsStyle from "./styles/breadcrumbs.scss"
 import { FullSlug, SimpleSlug, resolveRelative, simplifySlug } from "../util/path"
 import { classNames } from "../util/lang"
 import { trieFromAllFiles } from "../util/ctx"
+import { getExplorerDisplayName } from "../util/portfolioExplorer"
+import Icon from "./Icon"
 
 type CrumbData = {
   displayName: string
@@ -19,10 +21,6 @@ interface BreadcrumbOptions {
    */
   rootName: string
   /**
-   * Whether to look up frontmatter title for folders (could cause performance problems with big vaults)
-   */
-  resolveFrontmatterTitle: boolean
-  /**
    * Whether to display the current page in the breadcrumbs.
    */
   showCurrentPage: boolean
@@ -31,13 +29,12 @@ interface BreadcrumbOptions {
 const defaultOptions: BreadcrumbOptions = {
   spacerSymbol: "❯",
   rootName: "Home",
-  resolveFrontmatterTitle: true,
   showCurrentPage: true,
 }
 
 function formatCrumb(displayName: string, baseSlug: FullSlug, currentSlug: SimpleSlug): CrumbData {
   return {
-    displayName: displayName.replaceAll("-", " "),
+    displayName,
     path: resolveRelative(baseSlug, currentSlug),
   }
 }
@@ -59,7 +56,11 @@ export default ((opts?: Partial<BreadcrumbOptions>) => {
     }
 
     const crumbs: CrumbData[] = pathNodes.map((node, idx) => {
-      const crumb = formatCrumb(node.displayName, fileData.slug!, simplifySlug(node.slug))
+      const crumb = formatCrumb(
+        getExplorerDisplayName(node, pathNodes[idx - 1]),
+        fileData.slug!,
+        simplifySlug(node.slug),
+      )
       if (idx === 0) {
         crumb.displayName = options.rootName
       }
@@ -79,9 +80,18 @@ export default ((opts?: Partial<BreadcrumbOptions>) => {
     return (
       <nav class={classNames(displayClass, "breadcrumb-container")} aria-label="breadcrumbs">
         {crumbs.map((crumb, index) => (
-          <div class="breadcrumb-element">
-            <a href={crumb.path}>{crumb.displayName}</a>
-            {index !== crumbs.length - 1 && <p>{` ${options.spacerSymbol} `}</p>}
+          <div class="breadcrumb-element" key={`${index}-${crumb.path}`}>
+            <a href={crumb.path} aria-current={index === crumbs.length - 1 ? "page" : undefined}>
+              {crumb.displayName}
+            </a>
+            {index !== crumbs.length - 1 &&
+              (options.spacerSymbol === defaultOptions.spacerSymbol ? (
+                <Icon name="chevronRight" size={16} class="breadcrumb-separator" />
+              ) : (
+                <span class="breadcrumb-separator" aria-hidden="true">
+                  {options.spacerSymbol}
+                </span>
+              ))}
           </div>
         ))}
       </nav>

@@ -17,8 +17,10 @@ import {
 import { Text, Graphics, Application, Container, Circle } from "pixi.js"
 import { Group as TweenGroup, Tween as Tweened } from "@tweenjs/tween.js"
 import { registerEscapeHandler, removeAllChildren } from "./util"
-import { FullSlug, SimpleSlug, getFullSlug, resolveRelative, simplifySlug } from "../../util/path"
+import { FullSlug, SimpleSlug, resolveRelative, simplifySlug } from "../../util/path"
 import { D3Config } from "../Graph"
+import { getPortfolioSection, portfolioSections } from "../../util/portfolio"
+import { createAsyncRenderer } from "./asyncRenderer"
 
 type GraphicsInfo = {
   color: string
@@ -83,16 +85,19 @@ async function determineGraphicsAPI(): Promise<"webgpu" | "webgl"> {
 
   // we have to return webgl so pixijs automatically falls back to canvas
   if (!gl) {
+    device.destroy()
     return "webgl"
   }
 
   const webglMaxTextures = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)
   const webgpuMaxTextures = device.limits.maxSampledTexturesPerShaderStage
-
+  device.destroy()
+  gl.getExtension("WEBGL_lose_context")?.loseContext()
   return webglMaxTextures === webgpuMaxTextures ? "webgpu" : "webgl"
 }
 
-async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+async function renderGraph(graph: HTMLElement, fullSlug: FullSlug, signal: AbortSignal) {
+  if (signal.aborted || graph.clientWidth === 0) return () => {}
   const slug = simplifySlug(fullSlug)
   const visited = getVisited()
   removeAllChildren(graph)
@@ -119,6 +124,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
       v,
     ]),
   )
+  if (signal.aborted) return () => {}
   const links: SimpleLinkData[] = []
   const tags: SimpleSlug[] = []
   const validLinks = new Set(data.keys())
@@ -167,22 +173,32 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     if (showTags) tags.forEach((tag) => neighbourhood.add(tag))
   }
 
-  const nodes = [...neighbourhood].map((url) => {
-    const text = url.startsWith("tags/") ? "#" + url.substring(5) : (data.get(url)?.title ?? url)
-    return {
-      id: url,
-      text,
-      tags: data.get(url)?.tags ?? [],
-    }
-  })
+  // Filter against the displayed edges, so local and global graphs share the same rule.
+  const visibleLinks = links.filter(
+    (link) =>
+      link.source !== link.target &&
+      neighbourhood.has(link.source) &&
+      neighbourhood.has(link.target),
+  )
+  const connectedNodes = new Set(visibleLinks.flatMap((link) => [link.source, link.target]))
+  const nodes = [...neighbourhood]
+    .filter((url) => connectedNodes.has(url))
+    .map((url) => {
+      const text = url.startsWith("tags/")
+        ? "#" + url.substring(5)
+        : data.get(url)?.title?.trim() || (url === "/" ? "Home" : url)
+      return {
+        id: url,
+        text,
+        tags: data.get(url)?.tags ?? [],
+      }
+    })
   const graphData: { nodes: NodeData[]; links: LinkData[] } = {
     nodes,
-    links: links
-      .filter((l) => neighbourhood.has(l.source) && neighbourhood.has(l.target))
-      .map((l) => ({
-        source: nodes.find((n) => n.id === l.source)!,
-        target: nodes.find((n) => n.id === l.target)!,
-      })),
+    links: visibleLinks.map((l) => ({
+      source: nodes.find((n) => n.id === l.source)!,
+      target: nodes.find((n) => n.id === l.target)!,
+    })),
   }
 
   const width = graph.offsetWidth
@@ -208,10 +224,12 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
     "--dark",
     "--darkgray",
     "--bodyFont",
+    ...portfolioSections.map((section) => section.colorVariable),
   ] as const
+  const themeStyle = getComputedStyle(document.documentElement)
   const computedStyleMap = cssVars.reduce(
     (acc, key) => {
-      acc[key] = getComputedStyle(document.documentElement).getPropertyValue(key)
+      acc[key] = themeStyle.getPropertyValue(key).trim()
       return acc
     },
     {} as Record<(typeof cssVars)[number], string>,
@@ -219,6 +237,8 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
   // calculate color
   const color = (d: NodeData) => {
+    const section = getPortfolioSection(d.id)
+    if (section) return computedStyleMap[section.colorVariable]
     const isCurrent = d.id === slug
     if (isCurrent) {
       return computedStyleMap["--secondary"]
@@ -374,18 +394,32 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
   tweens.clear()
 
   const pixiPreference = await determineGraphicsAPI()
+  if (signal.aborted) {
+    simulation.stop()
+    return () => {}
+  }
   const app = new Application()
-  await app.init({
-    width,
-    height,
-    antialias: true,
-    autoStart: false,
-    autoDensity: true,
-    backgroundAlpha: 0,
-    preference: pixiPreference,
-    resolution: window.devicePixelRatio,
-    eventMode: "static",
-  })
+  try {
+    await app.init({
+      width,
+      height,
+      antialias: true,
+      autoStart: false,
+      autoDensity: true,
+      backgroundAlpha: 0,
+      preference: pixiPreference,
+      resolution: window.devicePixelRatio,
+      eventMode: "static",
+    })
+  } catch (error) {
+    simulation.stop()
+    throw error
+  }
+  if (signal.aborted) {
+    simulation.stop()
+    app.destroy(true, { children: true })
+    return () => {}
+  }
   graph.appendChild(app.canvas)
 
   const stage = app.stage
@@ -442,6 +476,8 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
     if (isTagNode) {
       gfx.stroke({ width: 2, color: computedStyleMap["--tertiary"] })
+    } else if (nodeId === slug) {
+      gfx.stroke({ width: 1.5, color: computedStyleMap["--dark"] })
     }
 
     nodesContainer.addChild(gfx)
@@ -549,6 +585,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
   }
 
   let stopAnimation = false
+  let animationFrame = 0
   function animate(time: number) {
     if (stopAnimation) return
     for (const n of nodeRenderData) {
@@ -571,104 +608,102 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
 
     tweens.forEach((t) => t.update(time))
     app.renderer.render(stage)
-    requestAnimationFrame(animate)
+    animationFrame = requestAnimationFrame(animate)
   }
 
-  requestAnimationFrame(animate)
+  animationFrame = requestAnimationFrame(animate)
   return () => {
+    if (stopAnimation) return
     stopAnimation = true
-    app.destroy()
+    cancelAnimationFrame(animationFrame)
+    simulation.stop()
+    tweens.forEach((tween) => tween.stop())
+    app.destroy(true, { children: true })
   }
 }
 
-let localGraphCleanups: (() => void)[] = []
-let globalGraphCleanups: (() => void)[] = []
-
-function cleanupLocalGraphs() {
-  for (const cleanup of localGraphCleanups) {
-    cleanup()
-  }
-  localGraphCleanups = []
-}
-
-function cleanupGlobalGraphs() {
-  for (const cleanup of globalGraphCleanups) {
-    cleanup()
-  }
-  globalGraphCleanups = []
-}
-
-document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
+document.addEventListener("nav", (e: CustomEventMap["nav"]) => {
   const slug = e.detail.url
   addToVisited(simplifySlug(slug))
+  const locals = [...document.querySelectorAll<HTMLElement>(".graph-container")]
+  const containers = [...document.querySelectorAll<HTMLElement>(".global-graph-outer")]
+  const makeRenderer = (container: HTMLElement) =>
+    createAsyncRenderer((signal) => renderGraph(container, slug, signal))
+  const localRenderers = new Map(locals.map((container) => [container, makeRenderer(container)]))
+  const globalRenderers = new Map(
+    containers.flatMap((container) => {
+      const graph = container.querySelector<HTMLElement>(".global-graph-container")
+      return graph ? [[container, makeRenderer(graph)] as const] : []
+    }),
+  )
+  const refresh = (renderer: ReturnType<typeof makeRenderer>) => {
+    void renderer.refresh().catch((error) => console.error("Graph rendering failed", error))
+  }
+  localRenderers.forEach(refresh)
 
-  async function renderLocalGraph() {
-    cleanupLocalGraphs()
-    const localGraphContainers = document.getElementsByClassName("graph-container")
-    for (const container of localGraphContainers) {
-      localGraphCleanups.push(await renderGraph(container as HTMLElement, slug))
+  const widths = new Map<Element, number>()
+  const resizeObserver = new ResizeObserver((entries) => {
+    for (const { target, contentRect } of entries) {
+      const previous = widths.get(target)
+      widths.set(target, contentRect.width)
+      if (
+        contentRect.width > 0 &&
+        (previous === undefined || Math.abs(previous - contentRect.width) > 1)
+      ) {
+        const renderer = localRenderers.get(target as HTMLElement)
+        if (renderer) refresh(renderer)
+      }
     }
-  }
-
-  await renderLocalGraph()
-  const handleThemeChange = () => {
-    void renderLocalGraph()
-  }
-
-  document.addEventListener("themechange", handleThemeChange)
-  window.addCleanup(() => {
-    document.removeEventListener("themechange", handleThemeChange)
+  })
+  locals.forEach((container) => {
+    widths.set(container, container.getBoundingClientRect().width)
+    resizeObserver.observe(container)
   })
 
-  const containers = [...document.getElementsByClassName("global-graph-outer")] as HTMLElement[]
-  async function renderGlobalGraph() {
-    const slug = getFullSlug(window)
-    for (const container of containers) {
+  function renderGlobalGraph() {
+    for (const [container, renderer] of globalRenderers) {
       container.classList.add("active")
-      const sidebar = container.closest(".sidebar") as HTMLElement
-      if (sidebar) {
-        sidebar.style.zIndex = "1"
-      }
-
-      const graphContainer = container.querySelector(".global-graph-container") as HTMLElement
-      registerEscapeHandler(container, hideGlobalGraph)
-      if (graphContainer) {
-        globalGraphCleanups.push(await renderGraph(graphContainer, slug))
-      }
+      const sidebar = container.closest<HTMLElement>(".sidebar")
+      if (sidebar) sidebar.style.zIndex = "1"
+      refresh(renderer)
     }
   }
-
   function hideGlobalGraph() {
-    cleanupGlobalGraphs()
-    for (const container of containers) {
+    for (const [container, renderer] of globalRenderers) {
+      renderer.cancel()
       container.classList.remove("active")
-      const sidebar = container.closest(".sidebar") as HTMLElement
-      if (sidebar) {
-        sidebar.style.zIndex = ""
-      }
+      const sidebar = container.closest<HTMLElement>(".sidebar")
+      if (sidebar) sidebar.style.zIndex = ""
     }
   }
+  // Register once per page, rather than on each modal open or theme change.
+  containers.forEach((container) => registerEscapeHandler(container, hideGlobalGraph))
 
-  async function shortcutHandler(e: HTMLElementEventMap["keydown"]) {
-    if (e.key === "g" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
-      e.preventDefault()
-      const anyGlobalGraphOpen = containers.some((container) =>
-        container.classList.contains("active"),
-      )
-      anyGlobalGraphOpen ? hideGlobalGraph() : renderGlobalGraph()
+  function handleThemeChange() {
+    localRenderers.forEach(refresh)
+    for (const [container, renderer] of globalRenderers) {
+      if (container.classList.contains("active")) refresh(renderer)
     }
   }
-
-  const containerIcons = document.getElementsByClassName("global-graph-icon")
-  Array.from(containerIcons).forEach((icon) => {
+  function shortcutHandler(event: KeyboardEvent) {
+    if (event.key === "g" && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
+      event.preventDefault()
+      containers.some((container) => container.classList.contains("active"))
+        ? hideGlobalGraph()
+        : renderGlobalGraph()
+    }
+  }
+  for (const icon of document.getElementsByClassName("global-graph-icon")) {
     icon.addEventListener("click", renderGlobalGraph)
     window.addCleanup(() => icon.removeEventListener("click", renderGlobalGraph))
-  })
-
+  }
+  document.addEventListener("themechange", handleThemeChange)
   document.addEventListener("keydown", shortcutHandler)
   window.addCleanup(() => {
+    resizeObserver.disconnect()
+    document.removeEventListener("themechange", handleThemeChange)
     document.removeEventListener("keydown", shortcutHandler)
-    cleanupLocalGraphs()
-    cleanupGlobalGraphs()
+    localRenderers.forEach((renderer) => renderer.dispose())
+    globalRenderers.forEach((renderer) => renderer.dispose())
   })
 })

@@ -1,25 +1,15 @@
 import { FileTrieNode } from "../../util/fileTrie"
 import { FullSlug, resolveRelative, simplifySlug } from "../../util/path"
 import { ContentDetails } from "../../plugins/emitters/contentIndex"
+import { preparePortfolioExplorer } from "../../util/portfolioExplorer"
+import { installExplorerTreeLines } from "./explorerTree"
+import { getPortfolioSection } from "../../util/portfolio"
+import type { FolderState, Options } from "../Explorer"
+import { parseFolderState } from "./explorerState"
 
-type MaybeHTMLElement = HTMLElement | undefined
+type ParsedOptions = Omit<Options, "title" | "fileOrder">
 
-interface ParsedOptions {
-  folderClickBehavior: "collapse" | "link"
-  folderDefaultState: "collapsed" | "open"
-  useSavedState: boolean
-  sortFn: (a: FileTrieNode, b: FileTrieNode) => number
-  filterFn: (node: FileTrieNode) => boolean
-  mapFn: (node: FileTrieNode) => void
-  order: "sort" | "filter" | "map"[]
-}
-
-type FolderState = {
-  path: string
-  collapsed: boolean
-}
-
-let currentExplorerState: Array<FolderState>
+let currentExplorerState = new Map<string, boolean>()
 function toggleExplorer(this: HTMLElement) {
   const nearestExplorer = this.closest(".explorer") as HTMLElement
   if (!nearestExplorer) return
@@ -39,22 +29,10 @@ function toggleExplorer(this: HTMLElement) {
 
 function toggleFolder(evt: MouseEvent) {
   evt.stopPropagation()
-  const target = evt.target as MaybeHTMLElement
-  if (!target) return
-
-  // Check if target was svg icon or button
-  const isSvg = target.nodeName === "svg"
-
-  // corresponding <ul> element relative to clicked button/folder
-  const folderContainer = (
-    isSvg
-      ? // svg -> div.folder-container
-        target.parentElement
-      : // button.folder-button -> div -> div.folder-container
-        target.parentElement?.parentElement
-  ) as MaybeHTMLElement
+  const target = evt.currentTarget as Element | null
+  const folderContainer = target?.closest<HTMLElement>(".folder-container")
   if (!folderContainer) return
-  const childFolderContainer = folderContainer.nextElementSibling as MaybeHTMLElement
+  const childFolderContainer = folderContainer.nextElementSibling as HTMLElement | null
   if (!childFolderContainer) return
 
   childFolderContainer.classList.toggle("open")
@@ -63,19 +41,10 @@ function toggleFolder(evt: MouseEvent) {
   const isCollapsed = !childFolderContainer.classList.contains("open")
   setFolderState(childFolderContainer, isCollapsed)
 
-  const currentFolderState = currentExplorerState.find(
-    (item) => item.path === folderContainer.dataset.folderpath,
+  currentExplorerState.set(folderContainer.dataset.folderpath!, isCollapsed)
+  const stringifiedFileTree = JSON.stringify(
+    [...currentExplorerState].map(([path, collapsed]) => ({ path, collapsed })),
   )
-  if (currentFolderState) {
-    currentFolderState.collapsed = isCollapsed
-  } else {
-    currentExplorerState.push({
-      path: folderContainer.dataset.folderpath as FullSlug,
-      collapsed: isCollapsed,
-    })
-  }
-
-  const stringifiedFileTree = JSON.stringify(currentExplorerState)
   localStorage.setItem("fileTree", stringifiedFileTree)
 }
 
@@ -84,12 +53,17 @@ function createFileNode(currentSlug: FullSlug, node: FileTrieNode): HTMLLIElemen
   const clone = template.content.cloneNode(true) as DocumentFragment
   const li = clone.querySelector("li") as HTMLLIElement
   const a = li.querySelector("a") as HTMLAnchorElement
+  li.dataset.section = node.slug.split("/")[0]
+  const section = getPortfolioSection(node.slug)
+  if (section) li.style.setProperty("--nav-accent", `var(${section.colorVariable})`)
   a.href = resolveRelative(currentSlug, node.slug)
   a.dataset.for = node.slug
-  a.textContent = node.displayName
+  const label = a.querySelector(".explorer-item-label") as HTMLElement
+  label.textContent = node.displayName
 
   if (currentSlug === node.slug) {
     a.classList.add("active")
+    a.setAttribute("aria-current", "page")
   }
 
   return li
@@ -109,7 +83,27 @@ function createFolderNode(
   const ul = folderOuter.querySelector("ul") as HTMLUListElement
 
   const folderPath = node.slug
+  li.dataset.section = folderPath.split("/")[0]
+  const section = getPortfolioSection(folderPath)
+  if (section) li.style.setProperty("--nav-accent", `var(${section.colorVariable})`)
   folderContainer.dataset.folderpath = folderPath
+  const iconName = section && folderPath === `${section.slug}/index` ? section.icon : undefined
+  if (iconName) {
+    const iconTemplate = document.getElementById(
+      `template-explorer-icon-${iconName}`,
+    ) as HTMLTemplateElement | null
+    const iconContainer = folderContainer.querySelector(".explorer-item-icon")
+    if (iconTemplate && iconContainer) {
+      iconContainer.replaceChildren(iconTemplate.content.cloneNode(true))
+    }
+  }
+  if (!node.isFolder) {
+    // A document can own subtopics while retaining its original document link and icon.
+    const fileTemplate = document.getElementById("template-file") as HTMLTemplateElement
+    const fileIcon = fileTemplate.content.querySelector(".explorer-item-icon svg")!
+    folderContainer.querySelector(".explorer-item-icon")!.replaceChildren(fileIcon.cloneNode(true))
+    folderContainer.classList.add("document-branch")
+  }
 
   if (opts.folderClickBehavior === "link") {
     // Replace button with link for link behavior
@@ -119,6 +113,10 @@ function createFolderNode(
     a.dataset.for = folderPath
     a.className = "folder-title"
     a.textContent = node.displayName
+    if (currentSlug === folderPath) {
+      a.classList.add("active")
+      a.setAttribute("aria-current", "page")
+    }
     button.replaceWith(a)
   } else {
     const span = titleContainer.querySelector(".folder-title") as HTMLElement
@@ -127,30 +125,34 @@ function createFolderNode(
 
   // if the saved state is collapsed or the default state is collapsed
   const isCollapsed =
-    currentExplorerState.find((item) => item.path === folderPath)?.collapsed ??
-    opts.folderDefaultState === "collapsed"
+    currentExplorerState.get(folderPath) ?? opts.folderDefaultState === "collapsed"
 
   // if this folder is a prefix of the current path we
   // want to open it anyways
   const simpleFolderPath = simplifySlug(folderPath)
-  const folderIsPrefixOfCurrentSlug =
-    simpleFolderPath === currentSlug.slice(0, simpleFolderPath.length)
+  const folderIsPrefixOfCurrentSlug = node.isFolder
+    ? currentSlug === folderPath || currentSlug.startsWith(`${simpleFolderPath}/`)
+    : node.entries().some(([slug]) => slug === currentSlug)
+  if (currentSlug === folderPath || folderIsPrefixOfCurrentSlug) {
+    folderContainer.classList.add("in-active-trail")
+  }
 
   if (!isCollapsed || folderIsPrefixOfCurrentSlug) {
     folderOuter.classList.add("open")
   }
 
   for (const child of node.children) {
-    const childNode = child.isFolder
-      ? createFolderNode(currentSlug, child, opts)
-      : createFileNode(currentSlug, child)
+    const childNode =
+      child.isFolder || child.children.length > 0
+        ? createFolderNode(currentSlug, child, opts)
+        : createFileNode(currentSlug, child)
     ul.appendChild(childNode)
   }
 
   return li
 }
 
-async function setupExplorer(currentSlug: FullSlug) {
+async function setupExplorer(currentSlug: FullSlug, signal: AbortSignal) {
   const allExplorers = document.querySelectorAll("div.explorer") as NodeListOf<HTMLElement>
 
   for (const explorer of allExplorers) {
@@ -167,14 +169,21 @@ async function setupExplorer(currentSlug: FullSlug) {
 
     // Get folder state from local storage
     const storageTree = localStorage.getItem("fileTree")
-    const serializedExplorerState = storageTree && opts.useSavedState ? JSON.parse(storageTree) : []
+    const serializedExplorerState = opts.useSavedState ? parseFolderState(storageTree) : []
     const oldIndex = new Map<string, boolean>(
       serializedExplorerState.map((entry: FolderState) => [entry.path, entry.collapsed]),
     )
 
     const data = await fetchData
+    if (signal.aborted) return
     const entries = [...Object.entries(data)] as [FullSlug, ContentDetails][]
     const trie = FileTrieNode.fromEntries(entries)
+    const fileOrder = new Map<string, number>(
+      (JSON.parse(explorer.dataset.fileOrder ?? "[]") as string[]).map((slug, index) => [
+        slug,
+        index,
+      ]),
+    )
 
     // Apply functions in order
     for (const fn of opts.order) {
@@ -186,35 +195,78 @@ async function setupExplorer(currentSlug: FullSlug) {
           if (opts.mapFn) trie.map(opts.mapFn)
           break
         case "sort":
-          if (opts.sortFn) trie.sort(opts.sortFn)
+          trie.sort((a, b) => {
+            const rank =
+              (fileOrder.get(a.slug) ?? fileOrder.size) - (fileOrder.get(b.slug) ?? fileOrder.size)
+            return rank || opts.sortFn?.(a, b) || 0
+          })
           break
       }
     }
 
-    // Get folder paths for state management
-    const folderPaths = trie.getFolderPaths()
-    currentExplorerState = folderPaths.map((path) => {
-      const previousState = oldIndex.get(path)
-      return {
-        path,
-        collapsed:
-          previousState === undefined ? opts.folderDefaultState === "collapsed" : previousState,
-      }
-    })
+    preparePortfolioExplorer(trie)
 
-    const explorerUl = explorer.querySelector(".explorer-ul")
+    // Documents with subtopics share the normal expand/collapse state handling.
+    const expandableNodes = trie
+      .entries()
+      .filter(([, node]) => node.isFolder || node.children.length > 0)
+    currentExplorerState = new Map(
+      expandableNodes.map(([path, node]) => {
+        const previousState = oldIndex.get(path)
+        return [
+          path,
+          previousState === undefined
+            ? node.isFolder && opts.folderDefaultState === "collapsed"
+            : previousState,
+        ] as const
+      }),
+    )
+
+    const explorerUl = explorer.querySelector<HTMLElement>(".explorer-ul")
     if (!explorerUl) continue
+
+    // Home and the sidebar gutters sit outside the native list scroll area.
+    const scrollRegion = explorer.closest<HTMLElement>(".sidebar.left") ?? explorer
+    const routeWheel = (event: WheelEvent) => {
+      if (
+        event.ctrlKey ||
+        event.defaultPrevented ||
+        !event.deltaY ||
+        explorer.classList.contains("collapsed")
+      )
+        return
+      const target = event.target
+      if (
+        target instanceof Node &&
+        explorerUl.contains(target) &&
+        explorerUl.scrollHeight > explorerUl.clientHeight
+      )
+        return
+
+      event.preventDefault()
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? Number.parseFloat(getComputedStyle(explorerUl).lineHeight) || 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? explorerUl.clientHeight
+            : 1
+      explorerUl.scrollBy({ top: event.deltaY * unit, behavior: "instant" })
+    }
+    scrollRegion.addEventListener("wheel", routeWheel, { passive: false })
+    window.addCleanup(() => scrollRegion.removeEventListener("wheel", routeWheel))
 
     // Create and insert new content
     const fragment = document.createDocumentFragment()
     for (const child of trie.children) {
-      const node = child.isFolder
-        ? createFolderNode(currentSlug, child, opts)
-        : createFileNode(currentSlug, child)
+      const node =
+        child.isFolder || child.children.length > 0
+          ? createFolderNode(currentSlug, child, opts)
+          : createFileNode(currentSlug, child)
 
       fragment.appendChild(node)
     }
     explorerUl.insertBefore(fragment, explorerUl.firstChild)
+    installExplorerTreeLines(explorer)
 
     // restore explorer scrollTop position if it exists
     const scrollTop = sessionStorage.getItem("explorerScrollTop")
@@ -258,7 +310,7 @@ async function setupExplorer(currentSlug: FullSlug) {
   }
 }
 
-document.addEventListener("prenav", async () => {
+document.addEventListener("prenav", () => {
   // save explorer scrollTop position
   const explorer = document.querySelector(".explorer-ul")
   if (!explorer) return
@@ -267,33 +319,40 @@ document.addEventListener("prenav", async () => {
 
 document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
   const currentSlug = e.detail.url
-  await setupExplorer(currentSlug)
+  const controller = new AbortController()
+  window.addCleanup(() => controller.abort())
+  await setupExplorer(currentSlug, controller.signal)
+  if (controller.signal.aborted) return
 
   // if mobile hamburger is visible, collapse by default
   for (const explorer of document.getElementsByClassName("explorer")) {
     const mobileExplorer = explorer.querySelector(".mobile-explorer")
     if (!mobileExplorer) return
 
-    if (mobileExplorer.checkVisibility()) {
-      explorer.classList.add("collapsed")
-      explorer.setAttribute("aria-expanded", "false")
-
-      // Allow <html> to be scrollable when mobile explorer is collapsed
-      document.documentElement.classList.remove("mobile-no-scroll")
-    }
+    const isMobile = mobileExplorer.checkVisibility()
+    explorer.classList.toggle("collapsed", isMobile)
+    explorer.setAttribute("aria-expanded", String(!isMobile))
+    document.documentElement.classList.remove("mobile-no-scroll")
 
     mobileExplorer.classList.remove("hide-until-loaded")
   }
 })
 
 window.addEventListener("resize", function () {
-  // Desktop explorer opens by default, and it stays open when the window is resized
-  // to mobile screen size. Applies `no-scroll` to <html> in this edge case.
   const explorer = document.querySelector(".explorer")
-  if (explorer && !explorer.classList.contains("collapsed")) {
-    document.documentElement.classList.add("mobile-no-scroll")
-    return
+  const mobileExplorer = explorer?.querySelector(".mobile-explorer")
+  if (!explorer || !mobileExplorer) return
+
+  const isMobile = mobileExplorer.checkVisibility()
+  // Desktop navigation stays visible without a title toggle, including after a resize.
+  if (!isMobile) {
+    explorer.classList.remove("collapsed")
+    explorer.setAttribute("aria-expanded", "true")
   }
+  document.documentElement.classList.toggle(
+    "mobile-no-scroll",
+    isMobile && !explorer.classList.contains("collapsed"),
+  )
 })
 
 function setFolderState(folderElement: HTMLElement, collapsed: boolean) {

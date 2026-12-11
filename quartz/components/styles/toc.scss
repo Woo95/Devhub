@@ -1,66 +1,146 @@
-@use "../../styles/variables.scss" as *;
-
 .toc {
+  --toc-indent: var(--tree-indent, 21px);
+  --toc-elbow: var(--tree-elbow, 14px);
+  --toc-icon-size: var(--tree-icon-size, 16px);
   display: flex;
   flex-direction: column;
-  overflow-y: hidden;
+  overflow: hidden;
   min-height: 1.4rem;
+  min-width: 0;
   flex: 0 0.5 auto;
-  &:has(button.toc-header.collapsed) {
-    flex: 0 1 1.4rem;
-  }
-}
 
-button.toc-header {
-  background-color: transparent;
-  border: none;
-  text-align: left;
-  cursor: pointer;
-  padding: 0;
-  color: var(--dark);
-  display: flex;
-  align-items: center;
-
-  & h3 {
-    font-size: 1rem;
-    display: inline-block;
-    margin: 0;
-  }
-
-  & .fold {
-    margin-left: 0.5rem;
-    transition: transform 0.3s ease;
-    opacity: 0.8;
-  }
-
-  &.collapsed .fold {
-    transform: rotateZ(-90deg);
-  }
-}
-
-ul.toc-content.overflow {
-  list-style: none;
-  position: relative;
-  margin: 0.5rem 0;
-  padding: 0;
-  max-height: calc(100% - 2rem);
-  overscroll-behavior: contain;
-  list-style: none;
-
-  & > li > a {
-    color: var(--dark);
-    opacity: 0.35;
-    transition:
-      0.5s ease opacity,
-      0.3s ease color;
-    &.in-view {
-      opacity: 0.75;
+  .toc-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    text-align: left;
+    color: var(--darkgray);
+    h3 {
+      font-size: 1rem;
+      margin: 0;
     }
   }
 
-  @for $i from 0 through 6 {
-    & .depth-#{$i} {
-      padding-left: calc(1rem * #{$i});
+  .toc-content {
+    font-size: 0.9rem;
+    min-height: 0;
+    margin-top: 8px;
+    padding-bottom: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .toc-tree {
+    position: relative;
+    min-width: 0;
+  }
+  .toc-tree-list,
+  .toc-children {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .toc-children {
+    margin-left: calc(var(--toc-indent) - var(--toc-elbow));
+    padding-left: var(--toc-elbow);
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .toc-item {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .toc-row {
+    position: relative;
+    min-width: 0;
+  }
+  .toc-item-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--toc-icon-size);
+    height: var(--tree-line-height, 21px);
+    color: var(--secondary);
+    svg {
+      display: block;
+      width: var(--toc-icon-size);
+      height: var(--toc-icon-size);
+    }
+    .lucide-file-text {
+      translate: 0 -1px;
+    }
+  }
+  .toc-link {
+    display: grid;
+    grid-template-columns: var(--toc-icon-size) minmax(0, 1fr);
+    gap: 6px;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 3px 0;
+    color: var(--darkgray);
+    font-size: inherit;
+    font-weight: 400;
+    line-height: var(--tree-line-height, 21px);
+    background: transparent;
+    &:hover {
+      color: var(--secondary);
+    }
+    &[aria-current="location"] {
+      color: var(--secondary);
+      font-weight: 650;
+      .toc-item-label {
+        text-decoration: underline;
+        text-decoration-thickness: 1.5px;
+        text-underline-offset: 4px;
+      }
+      svg {
+        stroke-width: 2.5;
+      }
+    }
+  }
+  .toc-children > .toc-item > .toc-row > .toc-link {
+    padding: 8px 0;
+  }
+  .toc-item-label {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    hyphens: none;
+    text-wrap: balance;
+  }
+  .depth-0 > .toc-row .toc-link {
+    font-weight: 600;
+  }
+  .depth-1 > .toc-row .toc-link {
+    font-weight: 500;
+  }
+
+  .toc-row .toc-link[aria-current="location"] {
+    font-weight: 650;
+  }
+  .toc-connectors {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    fill: none;
+    stroke: var(--lightgray);
+    shape-rendering: crispEdges;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
+    .toc-active-path {
+      stroke: var(--secondary);
     }
   }
 }

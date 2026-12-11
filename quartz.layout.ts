@@ -1,10 +1,23 @@
 import { PageLayout, SharedLayout } from "./quartz/cfg"
 import * as Component from "./quartz/components"
+import type { FileTrieNode } from "./quartz/util/fileTrie"
+import { getPortfolioFileOrder } from "./quartz/util/portfolioNavigation"
+
+const explorerOptions = {
+  title: "포트폴리오",
+  fileOrder: getPortfolioFileOrder,
+  filterFn: (node: FileTrieNode) => !node.displayName.includes("Do Not Open"),
+}
 
 // components shared across all pages
 export const sharedPageComponents: SharedLayout = {
   head: Component.Head(),
-  header: [],
+  header: [
+    Component.PageTitle({ title: "WOO's DEVHUB" }),
+    Component.Search(),
+    Component.Darkmode(),
+    Component.GitHubLink({ url: "https://github.com/Woo95" }),
+  ],
   afterBody: [],
   footer: Component.Footer({
     links: {
@@ -21,61 +34,21 @@ export const defaultContentPageLayout: PageLayout = {
       component: Component.Breadcrumbs(),
       condition: (page) => page.fileData.slug !== "index",
     }),
-    Component.ArticleTitle(),
-    Component.ContentMeta(),
     Component.TagList(),
   ],
-  left: [
-    Component.PageTitle(),
-    Component.MobileOnly(Component.Spacer()),
-    Component.Flex({
-      components: [
-        {
-          Component: Component.Search(),
-          grow: true,
-        },
-        { Component: Component.Darkmode() },
-        { Component: Component.ReaderMode() },
-      ],
-    }),
-    Component.Explorer({
-        filterFn: (node) => {
-            const fileName = node.displayName
-            if (fileName?.includes("Do Not Open")) return false
-            return true
-        }
-    }),
-  ],
+  left: [Component.Explorer(explorerOptions)],
   right: [
     Component.Graph(),
-    Component.DesktopOnly(Component.TableOfContents()),
+    Component.ConditionalRender({
+      component: Component.DesktopOnly(Component.TableOfContents()),
+      condition: (page) => page.fileData.slug !== "index",
+    }),
   ],
 }
 
 // components for pages that display lists of pages  (e.g. tags or folders)
 export const defaultListPageLayout: PageLayout = {
-  beforeBody: [Component.Breadcrumbs(), Component.ArticleTitle(), Component.ContentMeta()],
-  left: [
-    Component.PageTitle(),
-    Component.MobileOnly(Component.Spacer()),
-    Component.Flex({
-      components: [
-        {
-          Component: Component.Search(),
-          grow: true,
-        },
-        { Component: Component.Darkmode() },
-      ],
-    }),
-    Component.Explorer({
-        filterFn: (node) => {
-            const fileName = node.displayName
-            if (fileName?.includes("Do Not Open")) return false
-            return true
-        }
-    }),
-  ],
-right: [
-    Component.Graph(),
-  ],
+  beforeBody: [Component.Breadcrumbs()],
+  left: [Component.Explorer(explorerOptions)],
+  right: [Component.Graph(), Component.DesktopOnly(Component.TableOfContents())],
 }

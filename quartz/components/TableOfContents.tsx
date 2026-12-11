@@ -2,12 +2,12 @@ import { QuartzComponent, QuartzComponentConstructor, QuartzComponentProps } fro
 import legacyStyle from "./styles/legacyToc.scss"
 import modernStyle from "./styles/toc.scss"
 import { classNames } from "../util/lang"
+import { buildTocTree, getTocDisplayTitle, TocNode } from "../util/toc"
+import Icon from "./Icon"
 
 // @ts-ignore
 import script from "./scripts/toc.inline"
 import { i18n } from "../i18n"
-import OverflowListFactory from "./OverflowList"
-import { concatenateResources } from "../util/resources"
 
 interface Options {
   layout: "modern" | "legacy"
@@ -17,77 +17,82 @@ const defaultOptions: Options = {
   layout: "modern",
 }
 
+function TocItems({ nodes }: { nodes: TocNode[] }) {
+  return (
+    <>
+      {nodes.map((entry) => {
+        const title = getTocDisplayTitle(entry.text)
+        return (
+          <li key={entry.slug} class={`toc-item depth-${entry.depth}`}>
+            <div class="toc-row">
+              <a class="toc-link" href={`#${entry.slug}`} data-for={entry.slug}>
+                <span class="toc-item-icon" aria-hidden="true">
+                  <Icon name="file" size={16} />
+                </span>
+                <span class="toc-item-label">{title}</span>
+              </a>
+            </div>
+            {entry.children.length > 0 && (
+              <ul class="toc-children">
+                <TocItems nodes={entry.children} />
+              </ul>
+            )}
+          </li>
+        )
+      })}
+    </>
+  )
+}
+
 export default ((opts?: Partial<Options>) => {
   const layout = opts?.layout ?? defaultOptions.layout
-  const { OverflowList, overflowListAfterDOMLoaded } = OverflowListFactory()
   const TableOfContents: QuartzComponent = ({
     fileData,
     displayClass,
     cfg,
   }: QuartzComponentProps) => {
-    if (!fileData.toc) {
+    if (!fileData.toc?.length) {
       return null
     }
 
     return (
       <div class={classNames(displayClass, "toc")}>
-        <button
-          type="button"
-          class={fileData.collapseToc ? "collapsed toc-header" : "toc-header"}
-          aria-controls="toc-content"
-          aria-expanded={!fileData.collapseToc}
-        >
+        <div class="toc-header">
           <h3>{i18n(cfg.locale).components.tableOfContents.title}</h3>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="fold"
-          >
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-        <OverflowList class={fileData.collapseToc ? "collapsed toc-content" : "toc-content"}>
-          {fileData.toc.map((tocEntry) => (
-            <li key={tocEntry.slug} class={`depth-${tocEntry.depth}`}>
-              <a href={`#${tocEntry.slug}`} data-for={tocEntry.slug}>
-                {tocEntry.text}
-              </a>
-            </li>
-          ))}
-        </OverflowList>
+        </div>
+        <div class="toc-content" id="toc-content">
+          <div class="toc-tree">
+            <ul class="toc-tree-list">
+              <TocItems nodes={buildTocTree(fileData.toc)} />
+            </ul>
+          </div>
+        </div>
       </div>
     )
   }
 
   TableOfContents.css = modernStyle
-  TableOfContents.afterDOMLoaded = concatenateResources(script, overflowListAfterDOMLoaded)
+  TableOfContents.afterDOMLoaded = script
 
   const LegacyTableOfContents: QuartzComponent = ({ fileData, cfg }: QuartzComponentProps) => {
     if (!fileData.toc) {
       return null
     }
     return (
-      <details class="toc" open={!fileData.collapseToc}>
-        <summary>
+      <div class="toc toc-legacy">
+        <div class="toc-header">
           <h3>{i18n(cfg.locale).components.tableOfContents.title}</h3>
-        </summary>
+        </div>
         <ul>
           {fileData.toc.map((tocEntry) => (
             <li key={tocEntry.slug} class={`depth-${tocEntry.depth}`}>
               <a href={`#${tocEntry.slug}`} data-for={tocEntry.slug}>
-                {tocEntry.text}
+                {getTocDisplayTitle(tocEntry.text)}
               </a>
             </li>
           ))}
         </ul>
-      </details>
+      </div>
     )
   }
   LegacyTableOfContents.css = legacyStyle
