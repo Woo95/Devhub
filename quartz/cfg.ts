@@ -60,6 +60,8 @@ export interface GlobalConfiguration {
    *   Quartz will avoid using this as much as possible and use relative URLs most of the time
    */
   baseUrl?: string
+  /** Absolute URL of a shared social image, overriding page-specific and generated images. */
+  socialImage?: string
   theme: Theme
   /**
    * Allow to translate the date in the language of your choice.

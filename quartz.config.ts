@@ -17,6 +17,7 @@ const config: QuartzConfig = {
     },
     locale: "en-US",
     baseUrl: "woo95.github.io/Devhub",
+    socialImage: "https://woo95.github.io/Devhub/static/devhub-social-v1.png",
     ignorePatterns: ["private", "templates", ".obsidian"],
     defaultDateType: "modified",
     theme: {
