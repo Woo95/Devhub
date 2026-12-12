@@ -625,3 +625,20 @@ iframe.pdf {
   transition: width 0.2s ease;
   z-index: 9999;
 }
+
+// Respect responsive display wrappers on Flex components.
+.flex-component {
+  display: flex;
+}
+.desktop-only.flex-component {
+  display: flex;
+  @media all and ($mobile) {
+    display: none;
+  }
+}
+.mobile-only.flex-component {
+  display: none;
+  @media all and ($mobile) {
+    display: flex;
+  }
+}
