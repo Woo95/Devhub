@@ -133,13 +133,20 @@ button.desktop-explorer {
   }
 
   .folder-outer {
+    visibility: hidden;
     display: grid;
     grid-template-rows: 0fr;
     transition: grid-template-rows 0.3s ease-in-out;
   }
 
   .folder-outer.open {
+    visibility: visible;
     grid-template-rows: 1fr;
+  }
+
+  // An open descendant must stay hidden while any ancestor is collapsed.
+  .folder-outer:not(.open) .folder-outer {
+    visibility: hidden;
   }
 
   .folder-outer > ul {
